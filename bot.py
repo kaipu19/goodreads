@@ -2,6 +2,7 @@ import os
 import json
 import random
 import hashlib
+from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
@@ -9,6 +10,7 @@ from bs4 import BeautifulSoup
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 TAGS = ["self-improvement", "self-help", "motivation"]
 HISTORY_FILE = "posted_quotes.json"
+BASE_URL = "https://goodreads.com"
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -27,38 +29,34 @@ def fetch_new_quote(history):
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
-    
-    # Try up to 5 different random tag/page combinations to find a unique quote
-   for _ in range(5):
+
+    for _ in range(5):
         tag = random.choice(TAGS)
         page = random.randint(1, 20)
-        url = "https://goodreads.com" + tag + "?page=" + str(page)
-        
-        response = requests.get(url, headers=headers)      
+        url = urljoin(BASE_URL, tag) + "?page=" + str(page)
+
+        response = requests.get(url, headers=headers)
         if response.status_code != 200:
             continue
-            
+
         soup = BeautifulSoup(response.text, "html.parser")
         quote_divs = soup.find_all("div", class_="quoteText")
-        random.shuffle(quote_divs) # Shuffle so we don't always pick the top quote
-        
+        random.shuffle(quote_divs)
+
         for div in quote_divs:
-            # Extract author
             author_tag = div.find("span", class_="authorOrTitle")
             author = author_tag.get_text(strip=True).rstrip(",") if author_tag else "Unknown"
-            
-            # Extract clean quote text
+
             raw_text = div.get_text(strip=True)
             quote_text = raw_text.split("―")[0].strip()
-            
-            # Skip overly long quotes (Discord embed description limit is 4096 chars)
+
             if len(quote_text) > 2000:
                 continue
-                
+
             q_hash = get_quote_hash(quote_text)
             if q_hash not in history:
                 return quote_text, author, tag, q_hash
-                
+
     return None, None, None, None
 
 def post_to_discord(quote, author, tag):
@@ -66,7 +64,7 @@ def post_to_discord(quote, author, tag):
         "embeds": [
             {
                 "description": f"*{quote}*",
-                "color": 5814783, # Nice blurple/teal accent
+                "color": 5814783,
                 "footer": {
                     "text": f"— {author}  |  Tag: #{tag}"
                 }
@@ -79,10 +77,10 @@ def post_to_discord(quote, author, tag):
 if __name__ == "__main__":
     if not WEBHOOK_URL:
         raise ValueError("DISCORD_WEBHOOK_URL environment variable is missing.")
-        
+
     history = load_history()
     quote, author, tag, q_hash = fetch_new_quote(history)
-    
+
     if quote:
         post_to_discord(quote, author, tag)
         history.append(q_hash)
