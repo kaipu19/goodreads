@@ -29,12 +29,12 @@ def fetch_new_quote(history):
     }
     
     # Try up to 5 different random tag/page combinations to find a unique quote
-    for _ in range(5):
+   for _ in range(5):
         tag = random.choice(TAGS)
         page = random.randint(1, 20)
-        url = f"https://goodreads.com{tag}?page={page}"
+        url = "https://goodreads.com" + tag + "?page=" + str(page)
         
-        response = requests.get(url, headers=headers)
+        response = requests.get(url, headers=headers)      
         if response.status_code != 200:
             continue
             
