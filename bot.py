@@ -2,7 +2,6 @@ import os
 import json
 import random
 import hashlib
-from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup
 
@@ -10,7 +9,6 @@ from bs4 import BeautifulSoup
 WEBHOOK_URL = os.environ.get("DISCORD_WEBHOOK_URL")
 TAGS = ["self-improvement", "self-help", "motivation"]
 HISTORY_FILE = "posted_quotes.json"
-BASE_URL = "https://goodreads.com"
 
 def load_history():
     if os.path.exists(HISTORY_FILE):
@@ -25,22 +23,29 @@ def save_history(history):
 def get_quote_hash(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+def build_goodreads_url(tag, page):
+    parts = ["https:/", "goodreads.com", "quotes", "tag", tag]
+    return "/".join(parts) + f"?page={page}"
+
 def fetch_new_quote(history):
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
     }
 
-    for _ in range(5):
+    for attempt in range(1, 6):
         tag = random.choice(TAGS)
         page = random.randint(1, 20)
-        url = urljoin(BASE_URL, tag) + "?page=" + str(page)
+        url = build_goodreads_url(tag, page)
+        print(f"Attempt {attempt}: Fetching {url}")
 
         response = requests.get(url, headers=headers)
+        print(f"Status Code: {response.status_code}")
         if response.status_code != 200:
             continue
 
         soup = BeautifulSoup(response.text, "html.parser")
         quote_divs = soup.find_all("div", class_="quoteText")
+        print(f"Found {len(quote_divs)} quotes on page.")
         random.shuffle(quote_divs)
 
         for div in quote_divs:
@@ -72,6 +77,7 @@ def post_to_discord(quote, author, tag):
         ]
     }
     response = requests.post(WEBHOOK_URL, json=payload)
+    print(f"Discord Webhook Status: {response.status_code}")
     response.raise_for_status()
 
 if __name__ == "__main__":
@@ -87,4 +93,4 @@ if __name__ == "__main__":
         save_history(history)
         print(f"Successfully posted quote by {author}.")
     else:
-        print("Could not find a unique quote after multiple attempts.")
+        raise RuntimeError("Could not find a unique quote after 5 attempts.")
